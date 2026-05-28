@@ -202,6 +202,48 @@ def _request_gateway_self_restart(pid: int) -> bool:
     return True
 
 
+def _launchd_current_gateway_pid() -> int | None:
+    """Return the current profile's gateway PID for launchd self-action guards."""
+    try:
+        from gateway.status import get_running_pid
+
+        try:
+            return get_running_pid(cleanup_stale=False)
+        except TypeError:
+            return get_running_pid()
+    except Exception:
+        return None
+
+
+def _launchd_bootout_would_target_current_gateway(pid: int | None = None) -> bool:
+    """Return True when launchd bootout would unload this CLI's gateway parent."""
+    gateway_pid = pid if pid is not None else _launchd_current_gateway_pid()
+    return bool(gateway_pid and _is_pid_ancestor_of_current_process(gateway_pid))
+
+
+def _launchd_pending_reload_path(plist_path: Path | None = None) -> Path:
+    """Sidecar marker for a plist rewrite that still needs launchd reload."""
+    path = plist_path or get_launchd_plist_path()
+    return path.with_name(f"{path.name}.pending-reload")
+
+
+def _launchd_request_self_restart_if_current_gateway_descendant(*, all_profiles: bool = False) -> bool:
+    """Handle launchd restart from a gateway child without in-process bootout."""
+    pid = _launchd_current_gateway_pid()
+    if pid is None or not _launchd_bootout_would_target_current_gateway(pid):
+        return False
+    if all_profiles:
+        print("⚠ Refusing to restart all launchd gateways from a gateway child process.")
+        print("  Run `hermes gateway restart --all` from an external terminal.")
+        return True
+    if _request_gateway_self_restart(pid):
+        print("✓ Service restart requested")
+    else:
+        print("⚠ Refusing to bootout current launchd gateway from its own child process.")
+        print("  Run the command again from an external terminal.")
+    return True
+
+
 def _graceful_restart_via_sigusr1(pid: int, drain_timeout: float) -> bool:
     """Send SIGUSR1 to a gateway PID and wait for it to exit gracefully.
 
@@ -2868,6 +2910,8 @@ def generate_launchd_plist() -> str:
         <string>{venv_dir}</string>
         <key>HERMES_HOME</key>
         <string>{hermes_home}</string>
+        <key>HERMES_GATEWAY_SERVICE</key>
+        <string>launchd</string>
     </dict>
     
     <key>RunAtLoad</key>
@@ -2907,14 +2951,35 @@ def refresh_launchd_plist_if_needed() -> bool:
     bootstrap to make launchd re-read the updated plist immediately.
     """
     plist_path = get_launchd_plist_path()
-    if not plist_path.exists() or launchd_plist_is_current():
+    if not plist_path.exists():
         return False
 
-    plist_path.write_text(generate_launchd_plist(), encoding="utf-8")
+    expected = generate_launchd_plist()
+    installed = plist_path.read_text(encoding="utf-8")
+    plist_current = _normalize_launchd_plist_for_comparison(installed) == _normalize_launchd_plist_for_comparison(expected)
+    pending_reload_path = _launchd_pending_reload_path(plist_path)
+    pending_reload = pending_reload_path.exists()
+    if plist_current and not pending_reload:
+        return False
+
+    if not plist_current:
+        plist_path.write_text(expected, encoding="utf-8")
+    if _launchd_bootout_would_target_current_gateway():
+        pending_reload_path.write_text("pending\n", encoding="utf-8")
+        print(
+            "↻ Updated gateway launchd service definition; "
+            "launchd reload deferred outside gateway child process"
+        )
+        return True
+
     label = get_launchd_label()
     # Bootout/bootstrap so launchd picks up the new definition
     subprocess.run(["launchctl", "bootout", f"{_launchd_domain()}/{label}"], check=False, timeout=90)
     subprocess.run(["launchctl", "bootstrap", _launchd_domain(), str(plist_path)], check=False, timeout=30)
+    try:
+        pending_reload_path.unlink()
+    except FileNotFoundError:
+        pass
     print("↻ Updated gateway launchd service definition to match the current Hermes install")
     return True
 
@@ -2982,12 +3047,16 @@ def launchd_start():
         subprocess.run(["launchctl", "kickstart", f"{_launchd_domain()}/{label}"], check=True, timeout=30)
     print("✓ Service started")
 
-def launchd_stop():
+def launchd_stop() -> bool:
     label = get_launchd_label()
     target = f"{_launchd_domain()}/{label}"
+    pid = _launchd_current_gateway_pid()
+    if _launchd_bootout_would_target_current_gateway(pid):
+        print("⚠ Refusing to bootout current launchd gateway from its own child process.")
+        print("  Run `hermes gateway stop` from an external terminal.")
+        return False
     try:
-        from gateway.status import get_running_pid, write_planned_stop_marker
-        pid = get_running_pid(cleanup_stale=False)
+        from gateway.status import write_planned_stop_marker
         if pid is not None:
             write_planned_stop_marker(pid)
     except Exception:
@@ -3005,6 +3074,7 @@ def launchd_stop():
             raise
     _wait_for_gateway_exit(timeout=10.0, force_after=5.0)
     print("✓ Service stopped")
+    return True
 
 def _wait_for_gateway_exit(timeout: float = 10.0, force_after: float | None = 5.0) -> bool:
     """Wait for the gateway process (by saved PID) to exit.
@@ -3055,6 +3125,7 @@ def launchd_restart():
     from gateway.status import get_running_pid
 
     try:
+        refresh_launchd_plist_if_needed()
         pid = get_running_pid()
         if pid is not None and _request_gateway_self_restart(pid):
             print("✓ Service restart requested")
@@ -5429,8 +5500,9 @@ def _gateway_command_inner(args):
                     pass
             elif is_macos() and get_launchd_plist_path().exists():
                 try:
-                    launchd_stop()
-                    service_available = True
+                    service_available = launchd_stop()
+                    if not service_available:
+                        return
                 except subprocess.CalledProcessError:
                     pass
             elif is_windows():
@@ -5458,8 +5530,9 @@ def _gateway_command_inner(args):
                     pass
             elif is_macos() and get_launchd_plist_path().exists():
                 try:
-                    launchd_stop()
-                    service_available = True
+                    service_available = launchd_stop()
+                    if not service_available:
+                        return
                 except subprocess.CalledProcessError:
                     pass
             elif is_windows():
@@ -5498,6 +5571,10 @@ def _gateway_command_inner(args):
             return
 
         if restart_all:
+            if is_macos() and get_launchd_plist_path().exists():
+                if _launchd_request_self_restart_if_current_gateway_descendant(all_profiles=True):
+                    return
+
             # --all: stop every gateway process across all profiles, then start fresh
             service_stopped = False
             if supports_systemd_services() and (get_systemd_unit_path(system=False).exists() or get_systemd_unit_path(system=True).exists()):
@@ -5508,8 +5585,9 @@ def _gateway_command_inner(args):
                     pass
             elif is_macos() and get_launchd_plist_path().exists():
                 try:
-                    launchd_stop()
-                    service_stopped = True
+                    service_stopped = launchd_stop()
+                    if not service_stopped:
+                        return
                 except subprocess.CalledProcessError:
                     pass
             elif is_windows():

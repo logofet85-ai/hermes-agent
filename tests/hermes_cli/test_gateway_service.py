@@ -1,6 +1,7 @@
 """Tests for gateway service management helpers."""
 
 import os
+import plistlib
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -499,6 +500,57 @@ class TestLaunchdServiceRecovery:
             ["launchctl", "bootstrap", domain, str(plist_path)],
         ]
 
+    def test_launchd_plist_marks_service_env_and_preserves_existing_env(self, tmp_path, monkeypatch):
+        hermes_home = tmp_path / "hermes-home"
+        hermes_home.mkdir()
+        venv_dir = tmp_path / "venv"
+
+        monkeypatch.setattr(gateway_cli, "get_hermes_home", lambda: hermes_home)
+        monkeypatch.setattr(gateway_cli, "_detect_venv_dir", lambda: venv_dir)
+        monkeypatch.setattr(gateway_cli.shutil, "which", lambda name: None)
+        monkeypatch.setenv("PATH", "/opt/homebrew/bin:/usr/bin")
+
+        plist = plistlib.loads(gateway_cli.generate_launchd_plist().encode("utf-8"))
+        env = plist["EnvironmentVariables"]
+
+        assert env["HERMES_GATEWAY_SERVICE"] == "launchd"
+        assert env["HERMES_HOME"] == str(hermes_home.resolve())
+        assert env["VIRTUAL_ENV"] == str(venv_dir)
+        assert "/opt/homebrew/bin" in env["PATH"]
+
+    def test_refresh_launchd_plist_defers_and_flushes_reload_from_gateway_descendant(self, tmp_path, monkeypatch):
+        plist_path = tmp_path / "ai.hermes.gateway.plist"
+        plist_path.write_text("<plist>old content</plist>", encoding="utf-8")
+        pending_path = gateway_cli._launchd_pending_reload_path(plist_path)
+        calls = []
+
+        monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
+        monkeypatch.setattr(gateway_cli, "generate_launchd_plist", lambda: "<plist>new content</plist>")
+        monkeypatch.setattr("gateway.status.get_running_pid", lambda cleanup_stale=False: 321)
+        monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: pid == 321)
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "launchctl":
+                calls.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gateway_cli.subprocess, "run", fake_run)
+
+        assert gateway_cli.refresh_launchd_plist_if_needed() is True
+        assert plist_path.read_text(encoding="utf-8") == "<plist>new content</plist>"
+        assert pending_path.exists()
+        assert calls == []
+
+        monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: False)
+        assert gateway_cli.refresh_launchd_plist_if_needed() is True
+        domain = gateway_cli._launchd_domain()
+        label = gateway_cli.get_launchd_label()
+        assert calls == [
+            ["launchctl", "bootout", f"{domain}/{label}"],
+            ["launchctl", "bootstrap", domain, str(plist_path)],
+        ]
+        assert not pending_path.exists()
+
     def test_launchd_start_reloads_unloaded_job_and_retries(self, tmp_path, monkeypatch):
         plist_path = tmp_path / "ai.hermes.gateway.plist"
         plist_path.write_text(gateway_cli.generate_launchd_plist(), encoding="utf-8")
@@ -559,6 +611,7 @@ class TestLaunchdServiceRecovery:
         target = f"{gateway_cli._launchd_domain()}/{gateway_cli.get_launchd_label()}"
 
         monkeypatch.setattr(gateway_cli, "_get_restart_drain_timeout", lambda: 12.0)
+        monkeypatch.setattr(gateway_cli, "refresh_launchd_plist_if_needed", lambda: False)
         monkeypatch.setattr(gateway_cli, "_request_gateway_self_restart", lambda pid: False)
         monkeypatch.setattr(gateway_cli, "_wait_for_gateway_exit", lambda timeout, force_after=None: True)
         monkeypatch.setattr(gateway_cli, "terminate_pid", lambda pid, force=False: calls.append(("term", pid, force)))
@@ -580,6 +633,35 @@ class TestLaunchdServiceRecovery:
             ["launchctl", "kickstart", "-k", target],
         ]
 
+    def test_launchd_restart_flushes_pending_plist_reload_before_kickstart(self, tmp_path, monkeypatch):
+        plist_path = tmp_path / "ai.hermes.gateway.plist"
+        plist_path.write_text("<plist>new content</plist>", encoding="utf-8")
+        gateway_cli._launchd_pending_reload_path(plist_path).write_text("pending\n", encoding="utf-8")
+        calls = []
+        domain = gateway_cli._launchd_domain()
+        label = gateway_cli.get_launchd_label()
+        target = f"{domain}/{label}"
+
+        monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
+        monkeypatch.setattr(gateway_cli, "generate_launchd_plist", lambda: "<plist>new content</plist>")
+        monkeypatch.setattr(gateway_cli, "_launchd_bootout_would_target_current_gateway", lambda pid=None: False)
+        monkeypatch.setattr("gateway.status.get_running_pid", lambda: None)
+
+        def fake_run(cmd, check=False, **kwargs):
+            calls.append(cmd)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gateway_cli.subprocess, "run", fake_run)
+
+        gateway_cli.launchd_restart()
+
+        assert calls == [
+            ["launchctl", "bootout", target],
+            ["launchctl", "bootstrap", domain, str(plist_path)],
+            ["launchctl", "kickstart", "-k", target],
+        ]
+        assert not gateway_cli._launchd_pending_reload_path(plist_path).exists()
+
     def test_launchd_restart_self_requests_graceful_restart_without_kickstart(self, monkeypatch, capsys):
         calls = []
 
@@ -587,6 +669,7 @@ class TestLaunchdServiceRecovery:
             "gateway.status.get_running_pid",
             lambda: 321,
         )
+        monkeypatch.setattr(gateway_cli, "refresh_launchd_plist_if_needed", lambda: False)
         monkeypatch.setattr(
             gateway_cli,
             "_request_gateway_self_restart",
@@ -603,6 +686,83 @@ class TestLaunchdServiceRecovery:
         assert calls == [("self", 321)]
         assert "restart requested" in capsys.readouterr().out.lower()
 
+    def test_gateway_restart_all_under_launchd_descendant_refuses_partial_restart_without_bootout(self, tmp_path, monkeypatch, capsys):
+        plist_path = tmp_path / "ai.hermes.gateway.plist"
+        plist_path.write_text("plist\n", encoding="utf-8")
+        calls = []
+
+        monkeypatch.setattr(gateway_cli, "supports_systemd_services", lambda: False)
+        monkeypatch.setattr(gateway_cli, "is_macos", lambda: True)
+        monkeypatch.setattr(gateway_cli, "is_windows", lambda: False)
+        monkeypatch.setattr(gateway_cli, "_dispatch_all_via_service_manager_if_s6", lambda action: False)
+        monkeypatch.setattr(gateway_cli, "_dispatch_via_service_manager_if_s6", lambda action: False)
+        monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
+        monkeypatch.setattr("gateway.status.get_running_pid", lambda cleanup_stale=False: 321)
+        monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: pid == 321)
+        monkeypatch.setattr(
+            gateway_cli,
+            "_request_gateway_self_restart",
+            lambda pid: calls.append(("self-restart", pid)) or True,
+        )
+        monkeypatch.setattr(
+            gateway_cli,
+            "kill_gateway_processes",
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("restart --all must not sweep processes from a gateway descendant")
+            ),
+        )
+
+        def fail_on_launchctl(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "launchctl":
+                raise AssertionError(f"launchctl must not run from gateway descendant: {cmd}")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        monkeypatch.setattr(gateway_cli.subprocess, "run", fail_on_launchctl)
+
+        gateway_cli.gateway_command(SimpleNamespace(gateway_command="restart", system=False, all=True))
+
+        assert calls == []
+        output = capsys.readouterr().out.lower()
+        assert "refusing" in output
+        assert "external terminal" in output
+
+    def test_launchd_stop_refuses_self_bootout_and_reports_false(self, monkeypatch, capsys):
+        monkeypatch.setattr(gateway_cli, "_launchd_current_gateway_pid", lambda: 321)
+        monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: pid == 321)
+        monkeypatch.setattr(
+            gateway_cli.subprocess,
+            "run",
+            lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("launchctl should not run")),
+        )
+
+        assert gateway_cli.launchd_stop() is False
+        output = capsys.readouterr().out.lower()
+        assert "refusing" in output
+        assert "external terminal" in output
+
+    def test_gateway_stop_all_under_launchd_descendant_aborts_without_sweep(self, tmp_path, monkeypatch, capsys):
+        plist_path = tmp_path / "ai.hermes.gateway.plist"
+        plist_path.write_text("plist\n", encoding="utf-8")
+
+        monkeypatch.setattr(gateway_cli, "supports_systemd_services", lambda: False)
+        monkeypatch.setattr(gateway_cli, "is_macos", lambda: True)
+        monkeypatch.setattr(gateway_cli, "is_windows", lambda: False)
+        monkeypatch.setattr(gateway_cli, "_dispatch_all_via_service_manager_if_s6", lambda action: False)
+        monkeypatch.setattr(gateway_cli, "_dispatch_via_service_manager_if_s6", lambda action: False)
+        monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
+        monkeypatch.setattr(gateway_cli, "launchd_stop", lambda: False)
+        monkeypatch.setattr(
+            gateway_cli,
+            "kill_gateway_processes",
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("stop --all must not sweep processes after launchd self-refusal")
+            ),
+        )
+
+        gateway_cli.gateway_command(SimpleNamespace(gateway_command="stop", system=False, all=True))
+
+        assert "stopped" not in capsys.readouterr().out.lower()
+
     def test_launchd_stop_uses_bootout_not_kill(self, monkeypatch):
         """launchd_stop must bootout the service so KeepAlive doesn't respawn it."""
         label = gateway_cli.get_launchd_label()
@@ -616,6 +776,8 @@ class TestLaunchdServiceRecovery:
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         monkeypatch.setattr(gateway_cli.subprocess, "run", fake_run)
+        monkeypatch.setattr(gateway_cli, "_launchd_current_gateway_pid", lambda: 321)
+        monkeypatch.setattr(gateway_cli, "_is_pid_ancestor_of_current_process", lambda pid: False)
         monkeypatch.setattr(gateway_cli, "_wait_for_gateway_exit", lambda **kw: None)
 
         gateway_cli.launchd_stop()
