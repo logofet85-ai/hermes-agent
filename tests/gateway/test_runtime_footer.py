@@ -137,6 +137,54 @@ def test_format_footer_custom_field_order():
     assert out == "50% · gpt-5.4"
 
 
+def test_format_footer_includes_compressions():
+    out = format_runtime_footer(
+        model="openai/gpt-5.4",
+        context_tokens=50,
+        context_length=100,
+        cwd="",
+        compressions=2,
+        fields=("model", "context_pct", "compressions"),
+    )
+    assert out == "gpt-5.4 · 50% · cmp 2"
+
+
+def test_format_footer_includes_zero_compressions_when_field_configured():
+    out = format_runtime_footer(
+        model="openai/gpt-5.4",
+        context_tokens=50,
+        context_length=100,
+        cwd="",
+        compressions=0,
+        fields=("model", "context_pct", "compressions"),
+    )
+    assert out == "gpt-5.4 · 50% · cmp 0"
+
+
+def test_format_footer_skips_unknown_compressions_when_missing():
+    out = format_runtime_footer(
+        model="openai/gpt-5.4",
+        context_tokens=50,
+        context_length=100,
+        cwd="",
+        compressions=None,
+        fields=("model", "context_pct", "compressions"),
+    )
+    assert out == "gpt-5.4 · 50%"
+
+
+def test_format_footer_compression_aliases():
+    out = format_runtime_footer(
+        model="",
+        context_tokens=0,
+        context_length=None,
+        cwd="",
+        compressions=1,
+        fields=("compression_count", "compactions"),
+    )
+    assert out == "cmp 1 · cmp 1"
+
+
 def test_format_footer_unknown_field_silently_ignored():
     out = format_runtime_footer(
         model="openai/gpt-5.4",
@@ -229,6 +277,30 @@ def test_build_footer_returns_rendered_when_enabled(monkeypatch, tmp_path):
     (tmp_path / "proj").mkdir(exist_ok=True)
     assert "gpt-5.4" in out
     assert "25%" in out
+
+
+def test_build_footer_renders_platform_compressions_field():
+    out = build_footer_line(
+        user_config={
+            "display": {
+                "platforms": {
+                    "telegram": {
+                        "runtime_footer": {
+                            "enabled": True,
+                            "fields": ["model", "context_pct", "compressions"],
+                        }
+                    }
+                }
+            }
+        },
+        platform_key="telegram",
+        model="openai/gpt-5.4",
+        context_tokens=25,
+        context_length=100,
+        cwd="",
+        compressions=3,
+    )
+    assert out == "gpt-5.4 · 25% · cmp 3"
 
 
 def test_build_footer_per_platform_off_suppresses():

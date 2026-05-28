@@ -22,6 +22,13 @@ class _CapturingAgent:
     def __init__(self, *args, **kwargs):
         type(self).last_init = dict(kwargs)
         self.tools = []
+        self.context_compressor = SimpleNamespace(
+            last_prompt_tokens=1234,
+            context_length=2000,
+            compression_count=2,
+        )
+        self.session_prompt_tokens = 111
+        self.session_completion_tokens = 22
 
     def run_conversation(self, user_message, conversation_history=None, task_id=None, persist_user_message=None):
         type(self).last_run = {
@@ -183,5 +190,10 @@ async def test_run_agent_passes_priority_processing_to_gateway_agent(monkeypatch
     )
 
     assert result["final_response"] == "ok"
+    assert result["last_prompt_tokens"] == 1234
+    assert result["context_length"] == 2000
+    assert result["compression_count"] == 2
+    assert result["input_tokens"] == 111
+    assert result["output_tokens"] == 22
     assert _CapturingAgent.last_init["service_tier"] == "priority"
     assert _CapturingAgent.last_init["request_overrides"] == {"service_tier": "priority"}
