@@ -109,6 +109,17 @@ TOOLSETS = {
         "tools": ["x_search"],
         "includes": []
     },
+
+    "grok_web": {
+        "description": (
+            "Ask Grok through grok.com using Kimi WebBridge. This is a "
+            "narrow web-specialist tool: it does not automate xAI/Grok "
+            "registration, login, Cloudflare, CAPTCHA, 2FA, payments, or "
+            "account pages."
+        ),
+        "tools": ["ask_grok_web"],
+        "includes": []
+    },
     
     "vision": {
         "description": "Image analysis and vision tools",

@@ -520,7 +520,12 @@ registry.register(
     schema=X_SEARCH_SCHEMA,
     handler=_handle_x_search,
     check_fn=check_x_search_requirements,
-    requires_env=["XAI_API_KEY"],
+    # No mandatory env var: credentials may be SuperGrok OAuth-only (no
+    # XAI_API_KEY). Availability is gated by check_x_search_requirements, which
+    # honors OAuth first and the API key as fallback. Declaring XAI_API_KEY
+    # here would mislead status/requirements UI into presenting it as the sole
+    # requirement even when xai-oauth is valid.
+    requires_env=[],
     emoji="🐦",
     max_result_size_chars=100_000,
 )

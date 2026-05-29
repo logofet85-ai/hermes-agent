@@ -434,8 +434,23 @@ def test_x_search_registered_in_registry_with_check_fn():
     assert entry.toolset == "x_search"
     assert entry.check_fn is not None
     assert entry.check_fn.__name__ == "check_x_search_requirements"
-    assert "XAI_API_KEY" in entry.requires_env
+    # Requirements metadata must NOT force XAI_API_KEY: OAuth-only (SuperGrok)
+    # users have no API key, and availability is gated by check_fn which honors
+    # OAuth first. A non-empty requires_env would mislead status/requirements UI.
+    assert entry.requires_env == []
     assert entry.emoji == "🐦"
+
+
+def test_x_search_toolset_requirements_are_not_api_key_only():
+    """Availability metadata must not imply XAI_API_KEY is the only credential path."""
+    import tools.x_search_tool  # noqa: F401 — ensures registration runs
+    from tools.registry import registry
+
+    requirements = registry.get_toolset_requirements()["x_search"]
+
+    assert requirements["check_fn"] is not None
+    assert requirements["check_fn"].__name__ == "check_x_search_requirements"
+    assert requirements["env_vars"] == []
 
 
 # ---------------------------------------------------------------------------
