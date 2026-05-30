@@ -208,6 +208,13 @@ code { font-size: 0.875rem; }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Operator shell (/cockpit) — single source of truth for the orbital cadence.
+   The aura spin and the decorative agent orbit both consume this so they stay
+   locked to the same duration and clockwise direction. Change it once here. */
+:root {
+  --cockpit-orbit-duration: 42s;
+}
+
 /* Operator shell (/cockpit) — rotate only the existing black-hole aura
    pixels from the agreed image. No drawn/dashed rings are added. `0deg →
    360deg` is clockwise in CSS screen coordinates. */
@@ -217,7 +224,7 @@ code { font-size: 0.875rem; }
 }
 .cockpit-aura-spin {
   transform-origin: 50% 48%;
-  animation: cockpit-aura-clockwise 42s linear infinite;
+  animation: cockpit-aura-clockwise var(--cockpit-orbit-duration, 42s) linear infinite;
   filter: saturate(1.12) brightness(1.08);
   mix-blend-mode: screen;
   opacity: 0.78;
@@ -227,6 +234,148 @@ code { font-size: 0.875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cockpit-aura-spin {
+    animation: none;
+  }
+}
+
+/* Operator shell (/cockpit) — decorative orbital agents layer.
+   Four small glow sigils (Советник / Штурман / Кадр / Атлас) ride one shared
+   circular orbit centered on the black-hole core (50% 48%, matching the aura's
+   transform-origin). The rotor turns clockwise on `--cockpit-orbit-duration`, in
+   lockstep with the aura; each node's content counter-rotates the same amount so
+   labels stay upright. These are inert nav markers — no cards/buttons/panels. */
+@keyframes cockpit-orbit-clockwise {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+/* Counter-rotation keeps the label/sigil horizontal. The constant
+   translate(-50%, -50%) (which centers the content box on its orbit anchor) is
+   carried in every frame so it survives even when the animation is disabled the
+   instant before the static base transform takes over. */
+@keyframes cockpit-orbit-counter {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(-360deg); }
+}
+
+.cockpit-orbit-layer {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: var(--cockpit-orbit-size, clamp(18rem, 60vmin, 42rem));
+  height: var(--cockpit-orbit-size, clamp(18rem, 60vmin, 42rem));
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+
+/* Very subtle silver-blue orbit guide line. Static (does not spin) so it reads
+   as a faint fixed path rather than a moving ring. */
+.cockpit-orbit-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(160, 210, 255, 0.14);
+}
+
+.cockpit-orbit-rotor {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration, 42s) linear infinite;
+  will-change: transform;
+}
+
+/* A zero-size anchor pinned to the top-center of the rotor, rotated by its own
+   angle around the rotor center so the four nodes land evenly on the ring. */
+.cockpit-orbit-node {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform-origin: 0 calc(var(--cockpit-orbit-size, clamp(18rem, 60vmin, 42rem)) / 2);
+  transform: rotate(var(--cockpit-node-angle, 0deg));
+}
+
+/* Counter-spins against the rotor (same duration, opposite direction) and
+   centers the content on the anchor. Base transform = the static centering so
+   the reduced-motion fallback stays put. */
+.cockpit-orbit-node-counter {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  animation: cockpit-orbit-counter var(--cockpit-orbit-duration, 42s) linear infinite;
+  will-change: transform;
+}
+
+/* Undoes the node's own angle so the sigil/label render upright. Combined with
+   the counter-spin above, the net rotation of this content is always zero. */
+.cockpit-orbit-node-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: rotate(calc(-1 * var(--cockpit-node-angle, 0deg)));
+}
+
+/* Glow sigil — a small luminous nav marker, intentionally not a card/button. */
+.cockpit-node-sigil {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle at 50% 36%,
+    #ffffff 0%,
+    var(--cockpit-node-color, #ffffff) 44%,
+    var(--cockpit-node-edge, #000000) 100%
+  );
+  border: 1px solid var(--cockpit-node-edge, #000000);
+  box-shadow:
+    0 0 10px 2px var(--cockpit-node-glow, transparent),
+    0 0 22px 7px var(--cockpit-node-glow, transparent),
+    inset 0 0 4px rgba(255, 255, 255, 0.55);
+}
+
+.cockpit-node-label {
+  margin-top: 0.5rem;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--cockpit-node-color, #ffffff);
+  text-shadow:
+    0 0 8px var(--cockpit-node-glow, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+/* Per-node premium palette — colour, glow, dark edge. */
+.cockpit-node-sovetnik {
+  --cockpit-node-color: #f5b64a;
+  --cockpit-node-glow: rgba(245, 182, 74, 0.55);
+  --cockpit-node-edge: #5a3511;
+}
+.cockpit-node-shturman {
+  --cockpit-node-color: #64d8ff;
+  --cockpit-node-glow: rgba(100, 216, 255, 0.52);
+  --cockpit-node-edge: #0a3a52;
+}
+.cockpit-node-kadr {
+  --cockpit-node-color: #d86cff;
+  --cockpit-node-glow: rgba(216, 108, 255, 0.5);
+  --cockpit-node-edge: #3b1552;
+}
+.cockpit-node-atlas {
+  --cockpit-node-color: #54f0b0;
+  --cockpit-node-glow: rgba(84, 240, 176, 0.48);
+  --cockpit-node-edge: #0d4a38;
+}
+
+/* Reduced motion: freeze the orbit into a static, evenly-distributed fallback.
+   The rotor reverts to 0deg (nodes stay at their angles) and the counter reverts
+   to its static centering base transform — labels remain upright and readable. */
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-orbit-rotor,
+  .cockpit-orbit-node-counter {
     animation: none;
   }
 }

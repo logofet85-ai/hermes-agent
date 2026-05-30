@@ -21,9 +21,31 @@
  * filled with dense stars over a faint nebula tint. The scaled scene itself is
  * softly feathered at its bounds (see `.cockpit-scene`) so the foreground image
  * blends into that backing instead of exposing a hard rectangular edge.
+ *
+ * Over the scene (but outside the zoom wrapper, so it stays anchored to the
+ * black-hole center regardless of zoom) sits a single decorative orbit layer:
+ * four small glow sigils — Советник, Штурман, Кадр, Атлас — evenly spaced on one
+ * shared circular orbit that rotates clockwise around the black-hole center,
+ * synchronized with the aura via the shared `--cockpit-orbit-duration` CSS var.
+ * The sigils are inert decoration (aria-hidden, pointer-events: none): no cards,
+ * buttons, menus, panels, or controls. Each node counter-rotates so its label
+ * stays upright/horizontal, and `prefers-reduced-motion: reduce` freezes the
+ * whole orbit (and aura) into a static, evenly-distributed fallback.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+
+// Inert data for the four decorative orbiting nodes. This is deliberately a
+// plain const array — not fetched, not a session/runtime/plugin surface — so the
+// isolated cockpit shell stays free of the standard Hermes data layer. Angles are
+// evenly distributed (0/90/180/270) around the shared orbit; the per-node colour
+// palette lives entirely in CSS (see `.cockpit-node-*` classes in index.css).
+const ORBIT_AGENTS = [
+  { id: "sovetnik", label: "Советник", angle: 0, colorClass: "cockpit-node-sovetnik" },
+  { id: "shturman", label: "Штурман", angle: 90, colorClass: "cockpit-node-shturman" },
+  { id: "kadr", label: "Кадр", angle: 180, colorClass: "cockpit-node-kadr" },
+  { id: "atlas", label: "Атлас", angle: 270, colorClass: "cockpit-node-atlas" },
+] as const;
 
 // Local base-path reader so the asset URL respects a reverse-proxy prefix
 // (window.__HERMES_BASE_PATH__) without importing the full api module — which
@@ -143,6 +165,35 @@ export default function OperatorShellPage() {
           draggable={false}
         />
         <AuraRingLayer />
+      </div>
+      {/*
+        Decorative orbit layer. Kept OUTSIDE `.cockpit-scene` so it stays anchored
+        to the black-hole center (50% 48%) at any zoom level and never covers or
+        demotes the core. Purely presentational: aria-hidden + pointer-events:none.
+        The rotor spins clockwise on the shared `--cockpit-orbit-duration`; each
+        node's inner content counter-rotates so the label stays horizontal.
+      */}
+      <div
+        className="cockpit-orbit-layer pointer-events-none select-none"
+        aria-hidden="true"
+      >
+        <div className="cockpit-orbit-ring" />
+        <div className="cockpit-orbit-rotor">
+          {ORBIT_AGENTS.map((agent) => (
+            <div
+              key={agent.id}
+              className={`cockpit-orbit-node ${agent.colorClass}`}
+              style={{ "--cockpit-node-angle": `${agent.angle}deg` } as CSSProperties}
+            >
+              <div className="cockpit-orbit-node-counter">
+                <div className="cockpit-orbit-node-content">
+                  <span className="cockpit-node-sigil" />
+                  <span className="cockpit-node-label">{agent.label}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </main>
   );
