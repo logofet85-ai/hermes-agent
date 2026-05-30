@@ -5,6 +5,11 @@ import path from "path";
 
 const BACKEND = process.env.HERMES_DASHBOARD_URL ?? "http://127.0.0.1:9119";
 
+function isCockpitHtmlPath(pathname = ""): boolean {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  return normalized === "/cockpit";
+}
+
 /**
  * In production the Python `hermes dashboard` server injects a one-shot
  * session token into `index.html` (see `hermes_cli/web_server.py`). The
@@ -25,7 +30,10 @@ function hermesDevToken(): Plugin {
   return {
     name: "hermes:dev-session-token",
     apply: "serve",
-    async transformIndexHtml() {
+    async transformIndexHtml(_html, ctx) {
+      if (isCockpitHtmlPath(ctx.path)) {
+        return;
+      }
       try {
         const res = await fetch(BACKEND, { headers: { accept: "text/html" } });
         const html = await res.text();

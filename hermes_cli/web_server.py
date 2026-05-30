@@ -3840,8 +3840,8 @@ def mount_spa(application: FastAPI):
 
     _index_path = WEB_DIST / "index.html"
 
-    def _serve_index(prefix: str = ""):
-        """Return index.html with the session token + base-path injected.
+    def _serve_index(prefix: str = "", *, expose_session_token: bool = True):
+        """Return index.html with dashboard bootstrap globals injected.
 
         ``prefix`` is the normalised ``X-Forwarded-Prefix`` (e.g. ``/hermes``)
         or empty string when served at root.
@@ -3851,27 +3851,28 @@ def mount_spa(application: FastAPI):
         identity from ``/api/auth/me`` over cookie auth instead.  The
         ``__HERMES_AUTH_REQUIRED__`` flag lets the SPA pick the right
         auth scheme for /api/pty and /api/ws (ticket vs token).
+
+        Standalone visual shells such as ``/cockpit`` do not call dashboard
+        APIs and must not expose the ephemeral session token in ``window``.
         """
         html = _index_path.read_text()
         chat_js = "true" if _DASHBOARD_EMBEDDED_CHAT_ENABLED else "false"
         gated = bool(getattr(app.state, "auth_required", False))
         gated_js = "true" if gated else "false"
-        if gated:
-            bootstrap_script = (
-                f"<script>"
-                f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
-                f'window.__HERMES_BASE_PATH__="{prefix}";'
-                f"window.__HERMES_AUTH_REQUIRED__={gated_js};"
-                f"</script>"
+        bootstrap_parts = ["<script>"]
+        if not gated and expose_session_token:
+            bootstrap_parts.append(
+                f'window.__HERMES_SESSION_TOKEN__="{_SESSION_TOKEN}";'
             )
-        else:
-            bootstrap_script = (
-                f'<script>window.__HERMES_SESSION_TOKEN__="{_SESSION_TOKEN}";'
-                f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
-                f'window.__HERMES_BASE_PATH__="{prefix}";'
-                f"window.__HERMES_AUTH_REQUIRED__={gated_js};"
-                f"</script>"
-            )
+        bootstrap_parts.extend(
+            [
+                f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};",
+                f'window.__HERMES_BASE_PATH__="{prefix}";',
+                f"window.__HERMES_AUTH_REQUIRED__={gated_js};",
+                "</script>",
+            ]
+        )
+        bootstrap_script = "".join(bootstrap_parts)
         if prefix:
             # Rewrite absolute asset URLs baked into the Vite build so the
             # browser fetches them through the same proxy prefix.
@@ -3924,7 +3925,8 @@ def mount_spa(application: FastAPI):
             and file_path.is_file()
         ):
             return FileResponse(file_path)
-        return _serve_index(prefix)
+        is_standalone_cockpit = full_path.rstrip("/") == "cockpit"
+        return _serve_index(prefix, expose_session_token=not is_standalone_cockpit)
 
 
 # ---------------------------------------------------------------------------

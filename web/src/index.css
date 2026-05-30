@@ -208,6 +208,29 @@ code { font-size: 0.875rem; }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Operator shell (/cockpit) — rotate only the existing black-hole aura
+   pixels from the agreed image. No drawn/dashed rings are added. `0deg →
+   360deg` is clockwise in CSS screen coordinates. */
+@keyframes cockpit-aura-clockwise {
+  from { transform: rotate(0deg) scale(1.035); }
+  to   { transform: rotate(360deg) scale(1.035); }
+}
+.cockpit-aura-spin {
+  transform-origin: 50% 48%;
+  animation: cockpit-aura-clockwise 42s linear infinite;
+  filter: saturate(1.12) brightness(1.08);
+  mix-blend-mode: screen;
+  opacity: 0.78;
+  will-change: transform;
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 0 10.5%, #000 12.5% 25%, transparent 31%);
+  mask-image: radial-gradient(circle at 50% 48%, transparent 0 10.5%, #000 12.5% 25%, transparent 31%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cockpit-aura-spin {
+    animation: none;
+  }
+}
+
 /* Hide scrollbar utility — used by the header's overflow-x nav row. */
 .scrollbar-none {
   -ms-overflow-style: none;
