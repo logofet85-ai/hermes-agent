@@ -231,6 +231,28 @@ code { font-size: 0.875rem; }
   }
 }
 
+/* Operator shell (/cockpit) — feather the scaled foreground scene into the
+   viewport-filling starfield. At min zoom the foreground image no longer ends
+   on a crisp rectangular alpha edge; the outer image pixels dissolve before the
+   fixed backing is revealed. The broad opaque center preserves the agreed
+   black-hole composition and the zoom transform remains on the same wrapper. */
+.cockpit-scene {
+  -webkit-mask-image: radial-gradient(
+    ellipse closest-side at 50% 48%,
+    #000 0 48%,
+    rgba(0, 0, 0, 0.88) 60%,
+    rgba(0, 0, 0, 0.35) 72%,
+    transparent 88%
+  );
+  mask-image: radial-gradient(
+    ellipse closest-side at 50% 48%,
+    #000 0 48%,
+    rgba(0, 0, 0, 0.88) 60%,
+    rgba(0, 0, 0, 0.35) 72%,
+    transparent 88%
+  );
+}
+
 /* Operator shell (/cockpit) — procedural cosmic backing behind the scaled
    scene. The agreed image is dark/black at its own edges, so a blurred copy of
    it leaves empty black bands once the foreground is zoomed out. This pure-CSS

@@ -17,9 +17,9 @@
  * Behind the scaled scene sits a static, full-viewport procedural starfield
  * (pure CSS — see `.cockpit-starfield`). It never scales, so zooming the
  * foreground out can never uncover empty black viewport edges — every edge stays
- * filled with dense stars over a faint nebula tint. A blurred copy of the agreed
- * image cannot do this: that image is dark at its own edges, so it leaves black
- * bands. The generated field guarantees visible cosmic texture everywhere.
+ * filled with dense stars over a faint nebula tint. The scaled scene itself is
+ * softly feathered at its bounds (see `.cockpit-scene`) so the foreground image
+ * blends into that backing instead of exposing a hard rectangular edge.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -109,7 +109,7 @@ export default function OperatorShellPage() {
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 origin-center"
+        className="cockpit-scene absolute inset-0 origin-center"
         style={{ transform: `scale(${scale})` }}
       >
         <img
