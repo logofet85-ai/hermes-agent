@@ -100,18 +100,26 @@ def test_operator_shell_orbit_synchronizes_with_aura_and_respects_reduced_motion
     assert "--cockpit-orbit-duration: 84s;" in css
     assert "--cockpit-orbit-duration: 42s;" not in css
     assert (
-        "animation: cockpit-aura-clockwise var(--cockpit-orbit-duration"
+        "animation: cockpit-aura-clockwise var(--cockpit-orbit-duration, 84s)"
         in css
     )
     assert (
-        "animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration"
+        "animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration, 84s)"
         in css
     )
     # Counter-rotation shares the same cadence variable so labels stay upright.
     assert (
-        "animation: cockpit-orbit-counter var(--cockpit-orbit-duration"
+        "animation: cockpit-orbit-counter var(--cockpit-orbit-duration, 84s)"
         in css
     )
+
+    # Every cockpit animation fallback must track the slowed 84s cadence — a
+    # stale 42s fallback would silently restore the old speed whenever the root
+    # variable failed to resolve. (A human-readable "42s" may still appear in an
+    # explanatory comment, e.g. "previous 42s"; only an actual stale *fallback*
+    # or root declaration is a regression, so we assert on those exact tokens.)
+    assert "var(--cockpit-orbit-duration, 42s)" not in css
+    assert css.count("var(--cockpit-orbit-duration, 84s)") == 3
 
     # Reduced motion must disable aura, rotor, and counter-rotation animations.
     reduced_blocks = css.split("prefers-reduced-motion: reduce")

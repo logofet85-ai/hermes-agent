@@ -212,7 +212,7 @@ code { font-size: 0.875rem; }
    The aura spin and the decorative agent orbit both consume this so they stay
    locked to the same duration and clockwise direction. Change it once here. */
 :root {
-  /* Slowed to 84s (2x of the previous 42s) for a calmer rotation. */
+  /* Slowed to 84s for a calmer rotation. */
   --cockpit-orbit-duration: 84s;
 }
 
@@ -225,7 +225,7 @@ code { font-size: 0.875rem; }
 }
 .cockpit-aura-spin {
   transform-origin: 50% 48%;
-  animation: cockpit-aura-clockwise var(--cockpit-orbit-duration, 42s) linear infinite;
+  animation: cockpit-aura-clockwise var(--cockpit-orbit-duration, 84s) linear infinite;
   filter: saturate(1.12) brightness(1.08);
   mix-blend-mode: screen;
   opacity: 0.78;
@@ -281,7 +281,7 @@ code { font-size: 0.875rem; }
   position: absolute;
   inset: 0;
   transform-origin: 50% 50%;
-  animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration, 42s) linear infinite;
+  animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration, 84s) linear infinite;
   will-change: transform;
 }
 
@@ -305,7 +305,7 @@ code { font-size: 0.875rem; }
   top: 0;
   left: 0;
   transform: translate(-50%, -50%);
-  animation: cockpit-orbit-counter var(--cockpit-orbit-duration, 42s) linear infinite;
+  animation: cockpit-orbit-counter var(--cockpit-orbit-duration, 84s) linear infinite;
   will-change: transform;
 }
 
