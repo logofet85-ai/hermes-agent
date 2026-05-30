@@ -64,19 +64,52 @@ def test_operator_shell_declares_four_decorative_orbit_agents():
         assert forbidden not in source, f"unexpected interactive chrome: {forbidden}"
 
 
+def test_operator_shell_orbit_labels_render_readable_mixed_case():
+    """The exact mixed-case Russian labels are authored in the source and the
+    label CSS does not force an uppercase transform or wide tracking that would
+    distort the Cyrillic text in the painted orbit."""
+    source = _OPERATOR_SHELL.read_text(encoding="utf-8")
+    css = _INDEX_CSS.read_text(encoding="utf-8")
+
+    # Exact authored labels (mixed case, not uppercased) live in the source.
+    for label in ("Советник", "Штурман", "Кадр", "Атлас"):
+        assert f'label: "{label}"' in source, f"missing exact label: {label}"
+
+    # Isolate the .cockpit-node-label rule block and assert readable typography.
+    marker = ".cockpit-node-label {"
+    start = css.index(marker)
+    block = css[start : css.index("}", start)]
+
+    # No uppercase distortion: the rule must explicitly opt out of transforming.
+    assert "text-transform: none;" in block
+    assert "text-transform: uppercase" not in block
+
+    # Tracking must stay tight enough to read (<= 0.1em), not the old 0.22em.
+    assert "letter-spacing: 0.04em;" in block
+    assert "letter-spacing: 0.22em" not in block
+
+
 def test_operator_shell_orbit_synchronizes_with_aura_and_respects_reduced_motion():
     """Orbit and aura share one cadence variable, and reduced motion freezes the
     orbit (rotor + counter-rotation) alongside the aura."""
     css = _INDEX_CSS.read_text(encoding="utf-8")
 
     # Single shared cadence variable, consumed by both aura and orbit rotor.
-    assert "--cockpit-orbit-duration: 42s;" in css
+    # The cadence is the slowed 84s (2x of the previous 42s); the old value
+    # must be gone so the rotation can't silently revert.
+    assert "--cockpit-orbit-duration: 84s;" in css
+    assert "--cockpit-orbit-duration: 42s;" not in css
     assert (
         "animation: cockpit-aura-clockwise var(--cockpit-orbit-duration"
         in css
     )
     assert (
         "animation: cockpit-orbit-clockwise var(--cockpit-orbit-duration"
+        in css
+    )
+    # Counter-rotation shares the same cadence variable so labels stay upright.
+    assert (
+        "animation: cockpit-orbit-counter var(--cockpit-orbit-duration"
         in css
     )
 

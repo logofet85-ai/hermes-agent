@@ -212,7 +212,8 @@ code { font-size: 0.875rem; }
    The aura spin and the decorative agent orbit both consume this so they stay
    locked to the same duration and clockwise direction. Change it once here. */
 :root {
-  --cockpit-orbit-duration: 42s;
+  /* Slowed to 84s (2x of the previous 42s) for a calmer rotation. */
+  --cockpit-orbit-duration: 84s;
 }
 
 /* Operator shell (/cockpit) — rotate only the existing black-hole aura
@@ -339,8 +340,11 @@ code { font-size: 0.875rem; }
   margin-top: 0.5rem;
   font-size: 0.62rem;
   font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  /* Render the exact mixed-case Russian labels (Советник, Штурман, Кадр,
+     Атлас) as authored. No uppercase transform and only a hair of tracking so
+     the Cyrillic text paints readably instead of stretched/garbled. */
+  letter-spacing: 0.04em;
+  text-transform: none;
   white-space: nowrap;
   color: var(--cockpit-node-color, #ffffff);
   text-shadow:
