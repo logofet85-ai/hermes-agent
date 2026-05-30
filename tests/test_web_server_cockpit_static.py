@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -64,10 +65,28 @@ def test_operator_shell_declares_four_decorative_orbit_agents():
         assert forbidden not in source, f"unexpected interactive chrome: {forbidden}"
 
 
+def test_operator_shell_orbit_opts_out_of_browser_translation():
+    """The orbit labels are exact mixed-case Russian proper names. Browser
+    auto-translation (Google Translate) silently rewrites the short Cyrillic
+    words into garbled text in the rendered DOM (e.g. «Кадр» -> «райский вид»,
+    «Атлас» -> «Ат эйн») — that, not the typography, is what made them
+    unreadable. The orbit layer must opt out of translation so the authored
+    labels survive verbatim."""
+    source = _OPERATOR_SHELL.read_text(encoding="utf-8")
+
+    # The orbit layer (which wraps all four labels) must carry both the HTML
+    # standard `translate="no"` and the Google-specific `notranslate` class.
+    layer_start = source.index("cockpit-orbit-layer")
+    layer_block = source[layer_start : source.index(">", layer_start)]
+    assert "notranslate" in layer_block, "orbit layer missing notranslate class"
+    assert 'translate="no"' in layer_block, "orbit layer missing translate=\"no\""
+
+
 def test_operator_shell_orbit_labels_render_readable_mixed_case():
     """The exact mixed-case Russian labels are authored in the source and the
-    label CSS does not force an uppercase transform or wide tracking that would
-    distort the Cyrillic text in the painted orbit."""
+    label CSS paints them readably: large, bold, tight tracking, on a dark
+    contrast pill — never the tiny low-contrast coloured glow that rendered
+    «Кадр»/«Атлас» as garbled text over the starfield."""
     source = _OPERATOR_SHELL.read_text(encoding="utf-8")
     css = _INDEX_CSS.read_text(encoding="utf-8")
 
@@ -84,9 +103,38 @@ def test_operator_shell_orbit_labels_render_readable_mixed_case():
     assert "text-transform: none;" in block
     assert "text-transform: uppercase" not in block
 
-    # Tracking must stay tight enough to read (<= 0.1em), not the old 0.22em.
-    assert "letter-spacing: 0.04em;" in block
+    # Font must be large enough to read — the garbled screenshot was 0.62rem.
+    font_match = re.search(r"font-size:\s*([\d.]+)rem", block)
+    assert font_match, "cockpit-node-label must declare a rem font-size"
+    assert float(font_match.group(1)) >= 0.78, (
+        f"label font-size {font_match.group(1)}rem too small to read"
+    )
+
+    # Heavy weight so the glyphs hold up against the bright starfield (>= 700).
+    weight_match = re.search(r"font-weight:\s*(\d+)", block)
+    assert weight_match, "cockpit-node-label must declare a numeric font-weight"
+    assert int(weight_match.group(1)) >= 700, (
+        f"label font-weight {weight_match.group(1)} too light to read"
+    )
+
+    # Tracking must stay tight (<= 0.02em) — no wide tracking, not the old 0.22em.
+    track_match = re.search(r"letter-spacing:\s*(0|-?[\d.]+em)", block)
+    assert track_match, "cockpit-node-label must declare letter-spacing"
+    track = 0.0 if track_match.group(1) == "0" else float(track_match.group(1)[:-2])
+    assert track <= 0.02, f"label letter-spacing {track_match.group(1)} too wide"
     assert "letter-spacing: 0.22em" not in block
+
+    # Dark translucent backing pill (rounded + padded) so text doesn't blend
+    # into the stars; this is what gives the labels real contrast.
+    assert re.search(r"background:\s*rgba\(", block), "label needs a dark pill background"
+    assert "border-radius:" in block, "label pill must be rounded"
+    assert "padding:" in block, "label pill must be padded"
+
+    # Reduced glow blur: no heavy (> 4px) blur radius smearing the glyphs.
+    blur_radii = [int(value) for value in re.findall(r"\b(\d+)px\b", block)]
+    assert all(radius <= 4 for radius in blur_radii), (
+        f"label glow blur too heavy to stay crisp: {blur_radii}px"
+    )
 
 
 def test_operator_shell_orbit_synchronizes_with_aura_and_respects_reduced_motion():

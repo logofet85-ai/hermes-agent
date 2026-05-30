@@ -172,10 +172,17 @@ export default function OperatorShellPage() {
         demotes the core. Purely presentational: aria-hidden + pointer-events:none.
         The rotor spins clockwise on the shared `--cockpit-orbit-duration`; each
         node's inner content counter-rotates so the label stays horizontal.
+
+        `translate="no"` + the `notranslate` class opt the whole orbit out of
+        browser auto-translation (Google Translate). Without it, the short
+        Cyrillic labels (e.g. «Кадр», «Атлас») get silently rewritten into
+        garbled translations like «райский вид» / «Ат эйн» in the rendered DOM —
+        which is what actually made them unreadable, not the typography.
       */}
       <div
-        className="cockpit-orbit-layer pointer-events-none select-none"
+        className="cockpit-orbit-layer notranslate pointer-events-none select-none"
         aria-hidden="true"
+        translate="no"
       >
         <div className="cockpit-orbit-ring" />
         <div className="cockpit-orbit-rotor">

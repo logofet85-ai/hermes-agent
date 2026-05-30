@@ -338,18 +338,32 @@ code { font-size: 0.875rem; }
 
 .cockpit-node-label {
   margin-top: 0.5rem;
-  font-size: 0.62rem;
-  font-weight: 500;
+  /* Inline-block so the dark backing pill takes padding on all sides. */
+  display: inline-block;
+  padding: 0.14rem 0.42rem;
+  border-radius: 0.42rem;
+  font-size: 0.82rem;
+  font-weight: 700;
   /* Render the exact mixed-case Russian labels (Советник, Штурман, Кадр,
-     Атлас) as authored. No uppercase transform and only a hair of tracking so
-     the Cyrillic text paints readably instead of stretched/garbled. */
-  letter-spacing: 0.04em;
+     Атлас) as authored. No uppercase transform and no wide tracking so the
+     Cyrillic text paints crisply and readably instead of stretched/garbled. */
+  letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
-  color: var(--cockpit-node-color, #ffffff);
+  /* High-contrast near-white text on a dark translucent pill so each label
+     reads against the starfield instead of dissolving into it as faint
+     colour — the previous tiny coloured-glow text was unreadable (Кадр/Атлас
+     looked garbled over bright stars). The node's identity colour stays in the
+     sigil + pill border, not in the text fill. */
+  color: #f7fbff;
+  background: rgba(6, 10, 18, 0.74);
+  border: 1px solid var(--cockpit-node-edge, rgba(0, 0, 0, 0.6));
+  -webkit-font-smoothing: antialiased;
+  /* Low-blur shadow: a thin coloured identity halo plus a crisp dark drop so
+     glyph edges stay sharp — no heavy glow blur that smeared the letters. */
   text-shadow:
-    0 0 8px var(--cockpit-node-glow, transparent),
-    0 1px 2px rgba(0, 0, 0, 0.85);
+    0 0 3px var(--cockpit-node-glow, transparent),
+    0 1px 1px rgba(0, 0, 0, 0.95);
 }
 
 /* Per-node premium palette — colour, glow, dark edge. */
