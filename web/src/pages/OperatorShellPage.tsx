@@ -3,8 +3,9 @@
  *
  * This route is intentionally isolated from the standard Hermes dashboard
  * frame. The full-screen base layer is the agreed black-hole shell drawing
- * (served from /cockpit/black-hole-shell-agreed.jpg), cover-centered to
- * preserve its original composition. The only moving Stepan accent is a masked
+ * (served from /cockpit/black-hole-shell-agreed-retina-4x.jpg — the 4x retina
+ * enhancement of the original composition), cover-centered to preserve its
+ * original composition. The only moving Stepan accent is a masked
  * duplicate of the existing black-hole aura, rotated slowly clockwise. No extra
  * drawn/dashed rings, grid, panels, cards, status widgets,
  * controls, data fetching, plugin slots, runtime metadata, secrets,
@@ -35,7 +36,23 @@ function shellBasePath(): string {
   return withLead.replace(/\/+$/, "");
 }
 
-const AGREED_SHELL_IMAGE = `${shellBasePath()}/cockpit/black-hole-shell-agreed.jpg`;
+// The rendered scene always loads the reviewed 4x retina enhancement asset
+// (~5120x3260) committed at web/public/cockpit/black-hole-shell-agreed-retina-4x.jpg.
+// It is loaded directly so the CSS `transform: scale()` zoom stays crisp. We
+// deliberately do NOT use srcSet/sizes here: this shell zooms the scene via a
+// CSS `transform: scale()`, which the browser's srcSet candidate selection does
+// not account for, so on standard-density displays it would pick a smaller
+// candidate and look soft when zoomed in. Pinning `src` to the 4x asset
+// guarantees the high-resolution image regardless of viewport, density, or zoom.
+//
+// Documented reference/fallback — the original 1280x815 base shares the exact
+// same composition and lives at:
+//   `${shellBasePath()}/cockpit/black-hole-shell-agreed.jpg`
+const AGREED_SHELL_IMAGE_RETINA_4X = `${shellBasePath()}/cockpit/black-hole-shell-agreed-retina-4x.jpg`;
+
+// Very subtle colour enrichment on top of the baked-in enhancement — light
+// enough to avoid seams or a garish look while keeping zoom-in vivid.
+const SHELL_COLOR_FILTER = "saturate(1.05) contrast(1.02)";
 
 // Safe zoom bounds so the agreed composition can never break infinitely.
 const MIN_SCALE = 0.72;
@@ -48,10 +65,15 @@ function clampScale(value: number): number {
 }
 
 function AuraRingLayer() {
+  // No inline `filter` here on purpose: `.cockpit-aura-spin` already carries the
+  // aura's own glow filter (`saturate(1.12) brightness(1.08)`). An inline filter
+  // would replace — not compose with — that class filter, wiping the brightness
+  // boost and dulling the aura glow. The base-image enrichment (SHELL_COLOR_FILTER)
+  // is applied to the base layer only; the aura keeps its dedicated CSS glow.
   return (
     <img
       className="cockpit-aura-spin pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center"
-      src={AGREED_SHELL_IMAGE}
+      src={AGREED_SHELL_IMAGE_RETINA_4X}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -114,7 +136,8 @@ export default function OperatorShellPage() {
       >
         <img
           className="absolute inset-0 h-full w-full select-none object-cover object-center"
-          src={AGREED_SHELL_IMAGE}
+          src={AGREED_SHELL_IMAGE_RETINA_4X}
+          style={{ filter: SHELL_COLOR_FILTER }}
           alt=""
           aria-hidden="true"
           draggable={false}
