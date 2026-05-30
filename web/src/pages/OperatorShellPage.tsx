@@ -13,6 +13,13 @@
  * The scene (base image + aura) can be zoomed in/out together with the mouse
  * wheel or arrow keys. Zoom only scales the existing scene wrapper — it adds no
  * visible controls, panels, or chrome.
+ *
+ * Behind the scaled scene sits a static, full-viewport procedural starfield
+ * (pure CSS — see `.cockpit-starfield`). It never scales, so zooming the
+ * foreground out can never uncover empty black viewport edges — every edge stays
+ * filled with dense stars over a faint nebula tint. A blurred copy of the agreed
+ * image cannot do this: that image is dark at its own edges, so it leaves black
+ * bands. The generated field guarantees visible cosmic texture everywhere.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -97,6 +104,10 @@ export default function OperatorShellPage() {
       className="relative isolate h-dvh max-h-dvh w-dvw overflow-hidden bg-black text-yellow-100 outline-none"
       aria-label="Standalone visual shell — zoom with the mouse wheel or arrow keys"
     >
+      <div
+        className="cockpit-starfield pointer-events-none absolute inset-0 select-none"
+        aria-hidden="true"
+      />
       <div
         className="absolute inset-0 origin-center"
         style={{ transform: `scale(${scale})` }}
